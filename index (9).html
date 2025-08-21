@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Student Finance App — Unified (Updated)</title>
+
+  <!-- Tailwind + Chart.js -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+    .card { background: rgba(255,255,255,0.92); border-radius: 1.25rem; box-shadow: 0 4px 14px rgba(0,0,0,0.06); padding: 1.25rem; backdrop-filter: blur(6px); }
+    .section-title { font-size: 1.15rem; font-weight: 600; margin-bottom: .75rem; color:#1f2937; display:flex; align-items:center; gap:.5rem; }
+    .nav-btn { cursor:pointer; padding:.85rem 1rem; display:flex; align-items:center; gap:.75rem; border-radius:.75rem; margin-bottom:.75rem; transition: .25s ease; font-weight:500; color:#374151; user-select:none; }
+    .nav-btn:hover { background:#f0fdfa; color:#047857; }
+    .nav-active { background:linear-gradient(90deg,#34d399,#059669); color:white; font-weight:600; }
+    header h1 { background: linear-gradient(90deg,#059669,#10b981); -webkit-background-clip: text; color: transparent; }
+    .badge { font-size:.75rem; padding:.125rem .5rem; border-radius:999px; background:#ecfeff; color:#0e7490; border:1px solid #a5f3fc; }
+    .hidden { display:none !important; }
+    table th, table td { border-bottom: 1px solid rgba(0,0,0,0.04); }
+    /* health meter */
+    .health-meter-wrap { width:100%; background:#f1f5f9; height:18px; border-radius:999px; overflow:hidden; border:1px solid rgba(0,0,0,0.04); }
+    .health-meter-inner { height:100%; width:0%; transition: width .5s ease, background-color .4s ease; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-gray-50 to-emerald-50 text-gray-700 min-h-screen">
+
+  <div id="app-screen" class="h-screen flex">
+    <!-- Sidebar -->
+    <aside class="w-72 bg-white border-r shadow-sm p-5 flex flex-col">
+      <h2 class="text-lg font-bold text-emerald-600 mb-6 flex items-center gap-2">📊 Finance App</h2>
+      <div class="nav-btn nav-active" data-page="home">🏠 <span>Home</span></div>
+      <div class="nav-btn" data-page="expenses">📝 <span>Expenses</span></div>
+      <div class="nav-btn" data-page="split">🤝 <span>Split Bills</span></div>
+      <div class="nav-btn" data-page="pay">💸 <span>Pay</span></div>
+      <div class="nav-btn" data-page="coins">🪙 <span>Coins</span></div>
+      <div class="nav-btn" data-page="budget">📊 <span>Set Budget</span></div>
+      <div class="mt-6 font-semibold text-emerald-600">Coins: <span id="sidebar-coins">0</span> 🪙</div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex-1 overflow-y-auto p-8 bg-gradient-to-br from-white to-emerald-50">
+      <header class="mb-8 flex justify-between items-center">
+        <div>
+          <h1 class="text-3xl font-extrabold">Hey, User</h1>
+          <p class="text-gray-500 text-sm">Track spending, split bills, redeem coins, and get smart alerts.</p>
+        </div>
+        <div class="flex items-center gap-4">
+          <button id="set-budget-btn" type="button" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg">Set Budget</button>
+          <div class="text-sm text-gray-600">Month allowance: <b id="header-budget">₹0</b></div>
+        </div>
+      </header>
+
+      <!-- EMI alert -->
+      <div id="emi-alerts" class="mb-4"></div>
+
+      <!-- General Alerts -->
+      <div id="alerts" class="mb-6 space-y-2"></div>
+
+      <!-- ===== HOME ===== -->
+      <div id="page-home" class="page">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
+          <div class="card text-center border-t-4 border-emerald-400">
+            <p class="text-gray-500 text-sm">Income + Wallet</p>
+            <p id="analytics-income" class="text-2xl font-bold text-emerald-600">₹0</p>
+          </div>
+          <div class="card text-center border-t-4 border-rose-400">
+            <p class="text-gray-500 text-sm">Spent</p>
+            <p id="analytics-spent" class="text-2xl font-bold text-rose-500">₹0</p>
+          </div>
+          <div class="card text-center border-t-4 border-amber-400">
+            <p class="text-gray-500 text-sm">Balance</p>
+            <p id="analytics-balance" class="text-2xl font-bold text-amber-500">₹0</p>
+          </div>
+        </div>
+
+        <div class="card mb-8">
+          <p id="analytics-percent" class="text-sm text-gray-600 mb-3"></p>
+          <div class="w-full bg-gray-200 rounded-full h-3">
+            <div id="analytics-meter" class="bg-emerald-500 h-3 rounded-full transition-all duration-500" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Health Score -->
+        <section class="card text-center mb-8">
+          <h2 class="section-title">💡 Financial Health Score</h2>
+          <p id="health-score" class="text-4xl font-extrabold text-emerald-600"></p>
+          <p id="health-reason" class="text-sm text-gray-500 mb-1"></p>
+          <p id="health-desc" class="text-sm text-rose-500 font-semibold"></p>
+
+          <!-- NEW: Health meter -->
+          <div class="mt-4">
+            <div class="health-meter-wrap">
+              <div id="health-meter" class="health-meter-inner" style="width:0%"></div>
+            </div>
+            <div class="flex justify-between text-xs text-gray-500 mt-2">
+              <span>Risk</span><span>Good</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Predictor -->
+        <section class="card mb-8">
+          <h2 class="section-title">📅 Allowance Stretch Predictor</h2>
+          <p id="predictor-text" class="text-gray-700 text-sm"></p>
+        </section>
+
+        <!-- Recurring -->
+        <section class="card mb-8">
+          <h2 class="section-title">🔄 Recurring Expenses Detected</h2>
+          <ul id="recurring-list" class="list-disc pl-5 text-sm text-gray-700"></ul>
+
+          <!-- NEW: Raw recurring data examples -->
+          <h4 class="font-semibold mt-4">📂 Raw Recurring Data (examples)</h4>
+          <table class="w-full text-sm border">
+            <thead class="bg-emerald-50"><tr><th class="p-2 text-left">Category</th><th class="p-2 text-left">Frequency</th><th class="p-2 text-left">Last Date</th></tr></thead>
+            <tbody id="recurring-raw">
+              <!-- filled by JS -->
+            </tbody>
+          </table>
+        </section>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          <section class="card">
+            <h2 class="section-title">📊 Spending by Category</h2>
+            <canvas id="categoryChart" height="200"></canvas>
+          </section>
+          <section class="card">
+            <h2 class="section-title">📈 Spending Trend</h2>
+            <canvas id="lineChart" height="200"></canvas>
+          </section>
+        </div>
+      </div>
+
+      <!-- ===== EXPENSES ===== -->
+      <div id="page-expenses" class="page hidden">
+        <section class="card relative mb-6">
+          <h2 class="section-title">📝 Log Expenses</h2>
+          <button title="Demo mic" class="absolute top-3 right-3 bg-rose-100 hover:bg-rose-200 text-rose-600 rounded-full p-2 shadow">🎤</button>
+
+          <div class="flex flex-wrap gap-3 mb-4">
+            <input id="expense-amount" type="number" placeholder="Amount" class="border p-2 rounded-lg w-32">
+            <select id="expense-category" class="border p-2 rounded-lg w-44">
+              <option>Rent</option><option>Food</option><option>Transport</option>
+              <option>Groceries</option><option>Entertainment</option>
+              <option>Shopping</option><option>Misc</option><option>Payment</option>
+            </select>
+            <input id="expense-note" type="text" placeholder="Note / Tag" class="border p-2 rounded-lg flex-1 min-w-[220px]">
+            <button id="add-expense-btn" type="button" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 rounded-lg">Add</button>
+          </div>
+
+          <!-- Quick add -->
+          <div class="flex gap-2 mb-4">
+            <button class="quick-btn bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded">₹50</button>
+            <button class="quick-btn bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded">₹100</button>
+            <button class="quick-btn bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded">₹500</button>
+            <button class="quick-btn bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded">₹1000</button>
+          </div>
+
+          <h3 class="font-semibold mb-2 text-gray-700">History</h3>
+          <ul id="expense-list" class="list-disc pl-5 text-sm space-y-1"></ul>
+
+          <h3 class="font-semibold text-gray-700 mt-4 mb-2">📂 Raw Expense Data</h3>
+          <table class="w-full text-sm border">
+            <thead class="bg-emerald-50">
+              <tr><th class="p-2 text-left">Date</th><th class="p-2 text-left">Category</th><th class="p-2 text-left">Amount</th><th class="p-2 text-left">Note</th></tr>
+            </thead>
+            <tbody id="raw-expenses"></tbody>
+          </table>
+        </section>
+
+        <!-- Online Payments -->
+        <section class="card">
+          <h2 class="section-title">💳 Online Payments (Auto-read SMS — Demo)</h2>
+          <p class="text-sm text-gray-500 mb-3">These are example bank/SMS parsed entries. Add your own remarks.</p>
+          <table class="w-full text-sm border">
+            <thead class="bg-emerald-50">
+              <tr>
+                <th class="p-2 text-left">Date</th>
+                <th class="p-2 text-left">Details</th>
+                <th class="p-2 text-left">Amount</th>
+                <th class="p-2 text-left">Mode</th>
+                <th class="p-2 text-left">Remarks</th>
+              </tr>
+            </thead>
+            <tbody id="online-payments">
+              <tr>
+                <td class="p-2">2025-08-19</td>
+                <td class="p-2">Paid to Monal Canteen</td>
+                <td class="p-2">₹20</td>
+                <td class="p-2">Google Pay</td>
+                <td class="p-2"><input type="text" placeholder="Add remark" class="border rounded p-1 w-full"></td>
+              </tr>
+              <tr>
+                <td class="p-2">2025-08-20</td>
+                <td class="p-2">Paid to Vendor</td>
+                <td class="p-2">₹40</td>
+                <td class="p-2">Fampay</td>
+                <td class="p-2"><input type="text" placeholder="Add remark" class="border rounded p-1 w-full"></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <!-- ===== SPLIT ===== -->
+      <div id="page-split" class="page hidden">
+        <section class="card">
+          <h2 class="section-title">🤝 Bill Splitting</h2>
+          <div class="flex gap-3 mb-3">
+            <input id="bill-amount" type="number" placeholder="Total Bill (₹)" class="border p-2 rounded-lg w-40">
+            <input id="bill-people" type="number" placeholder="People" class="border p-2 rounded-lg w-32">
+            <input id="bill-date" type="date" class="border p-2 rounded-lg w-48">
+          </div>
+
+          <!-- NEW: participant names input -->
+          <div class="flex gap-3 mb-3">
+            <input id="bill-names" type="text" placeholder="Participants (comma-separated names, e.g. Riya,Aman,You)" class="border p-2 rounded-lg flex-1">
+            <button id="auto-count-names" class="bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded">Auto count</button>
+          </div>
+
+          <textarea id="bill-shares" placeholder="Custom shares (comma-separated, e.g. 50,30,20)" class="border p-2 rounded-lg w-full mb-3"></textarea>
+          <button id="split-btn" type="button" class="bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-white px-4 py-2 rounded-lg w-full font-semibold mb-4">Split Bill</button>
+          <p id="split-result" class="font-semibold mb-3 text-emerald-600"></p>
+
+          <h3 class="font-semibold text-sm mb-1 text-gray-700">📂 Raw Split Data</h3>
+          <table class="w-full text-sm border mb-4">
+            <thead class="bg-emerald-50"><tr><th class="p-2 text-left">Date</th><th class="p-2 text-left">Total</th><th class="p-2 text-left">People</th><th class="p-2 text-left">Shares</th></tr></thead>
+            <tbody id="raw-splits">
+              <tr><td class="p-2">2025-08-15</td><td class="p-2">₹600</td><td class="p-2">3</td><td class="p-2">₹200 each</td></tr>
+            </tbody>
+          </table>
+
+          <!-- NEW: Incoming splits that others created and you owe -->
+          <h3 class="font-semibold text-sm mb-1 text-gray-700">📥 Incoming Splits — You owe</h3>
+          <table class="w-full text-sm border">
+            <thead class="bg-emerald-50"><tr><th class="p-2 text-left">Date</th><th class="p-2 text-left">From</th><th class="p-2 text-left">Total</th><th class="p-2 text-left">You Owe</th><th class="p-2 text-left">Note</th><th class="p-2 text-left">Action</th></tr></thead>
+            <tbody id="incoming-splits">
+              <!-- filled by JS -->
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <!-- ===== PAY ===== -->
+      <div id="page-pay" class="page hidden">
+        <section class="card">
+          <h2 class="section-title">💸 Make a Payment</h2>
+          <div class="flex flex-wrap gap-3 mb-3">
+            <input id="pay-amount" type="number" placeholder="Enter amount (₹)" class="border p-2 rounded-lg w-40">
+            <select id="pay-mode" class="border p-2 rounded-lg w-44">
+              <option value="">Select Mode</option>
+              <option value="UPI">UPI</option>
+              <option value="Card">Card</option>
+              <option value="Net Banking">Net Banking</option>
+              <option value="Cash">Cash</option>
+            </select>
+            <div id="upi-options" class="flex items-center gap-2 hidden">
+              <span class="text-sm text-gray-600">Choose UPI App:</span>
+              <select id="upi-app" class="border p-2 rounded-lg w-44">
+                <option>Google Pay</option><option>PhonePe</option>
+                <option>Paytm</option><option>Amazon Pay</option>
+              </select>
+            </div>
+          </div>
+          <!-- hidden reference to link payment to incoming-split -->
+          <input type="hidden" id="pay-reference" value="">
+
+          <button id="confirm-payment" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg">Confirm Payment</button>
+
+          <h3 class="font-semibold text-gray-700 mt-4 mb-2">📂 Payment History</h3>
+          <ul id="payment-history" class="list-disc pl-5 text-sm"></ul>
+        </section>
+      </div>
+
+      <!-- ===== COINS ===== -->
+      <div id="page-coins" class="page hidden">
+        <section class="card">
+          <h2 class="section-title">🪙 Coins</h2>
+          <p class="text-sm text-gray-500">Earn coins by logging expenses, paying EMIs, and completing challenges.</p>
+          <p class="mt-3 font-bold text-2xl text-emerald-600">You have: <span id="coins-total">0</span> 🪙</p>
+
+          <!-- Daily streak -->
+          <div class="mt-6">
+            <h3 class="font-semibold text-gray-700 mb-2">🔥 Daily Streak</h3>
+            <div class="flex items-center gap-3">
+              <span id="streak-count" class="badge">Streak: 0 days</span>
+              <button id="claim-streak" class="bg-amber-400 hover:bg-amber-500 text-white px-3 py-1 rounded">Claim +5 🪙</button>
+              <span id="streak-status" class="text-sm text-gray-600"></span>
+            </div>
+          </div>
+
+          <!-- Challenges -->
+          <div class="mt-6">
+            <h3 class="font-semibold text-gray-700 mb-2">🏆 Challenges</h3>
+            <div class="grid md:grid-cols-3 gap-3">
+              <div class="p-3 rounded-lg border bg-white">
+                <div class="font-semibold">No-Spend Today</div>
+                <div class="text-xs text-gray-500 mb-2">Get through today without adding an expense.</div>
+                <button id="challenge-nospend" class="text-sm bg-emerald-100 hover:bg-emerald-200 px-2 py-1 rounded">Check & Claim +10 🪙</button>
+                <div id="challenge-nospend-status" class="text-xs mt-1 text-gray-600"></div>
+              </div>
+              <div class="p-3 rounded-lg border bg-white">
+                <div class="font-semibold">Under ₹300 Today</div>
+                <div class="text-xs text-gray-500 mb-2">Spend ≤ ₹300 total today.</div>
+                <button id="challenge-under300" class="text-sm bg-emerald-100 hover:bg-emerald-200 px-2 py-1 rounded">Check & Claim +8 🪙</button>
+                <div id="challenge-under300-status" class="text-xs mt-1 text-gray-600"></div>
+              </div>
+              <div class="p-3 rounded-lg border bg-white">
+                <div class="font-semibold">Log 5 Expenses</div>
+                <div class="text-xs text-gray-500 mb-2">Hit 5 total entries.</div>
+                <button id="challenge-log5" class="text-sm bg-emerald-100 hover:bg-emerald-200 px-2 py-1 rounded">Check & Claim +5 🪙</button>
+                <div id="challenge-log5-status" class="text-xs mt-1 text-gray-600"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Redeem -->
+          <div class="mt-6">
+            <h3 class="font-semibold text-gray-700 mb-2">🎁 Redeem Rewards</h3>
+            <div class="space-y-3">
+              <button class="redeem-btn bg-emerald-100 hover:bg-emerald-200 px-3 py-2 rounded w-full text-left" data-cost="50" data-reward="coupon">🎟 50 Coins → Discount Coupon</button>
+              <button class="redeem-btn bg-emerald-100 hover:bg-emerald-200 px-3 py-2 rounded w-full text-left" data-cost="100" data-reward="cashback">💵 100 Coins → ₹10 Wallet Cashback</button>
+              <button class="redeem-btn bg-emerald-100 hover:bg-emerald-200 px-3 py-2 rounded w-full text-left" data-cost="200" data-reward="gift">🎁 200 Coins → Surprise Gift Card</button>
+            </div>
+            <h4 class="font-semibold text-gray-700 mt-4 mb-2">📜 Redemption History</h4>
+            <ul id="redeem-history" class="list-disc pl-5 text-sm"></ul>
+          </div>
+
+          <!-- Leaderboard (demo) -->
+          <div class="mt-6">
+            <h3 class="font-semibold text-gray-700 mb-2">🏅 Leaderboard (Demo)</h3>
+            <table class="w-full text-sm border">
+              <thead class="bg-emerald-50"><tr><th class="p-2 text-left">User</th><th class="p-2 text-left">Coins</th></tr></thead>
+              <tbody id="leaderboard">
+                <tr><td class="p-2">You</td><td class="p-2"><span id="lb-you">0</span></td></tr>
+                <tr><td class="p-2">Riya</td><td class="p-2">145</td></tr>
+                <tr><td class="p-2">Aman</td><td class="p-2">132</td></tr>
+                <tr><td class="p-2">Zoya</td><td class="p-2">95</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- ===== BUDGET ===== -->
+      <div id="page-budget" class="page hidden">
+        <section class="card">
+          <h2 class="section-title">📊 Set Your Budget (AI Assisted)</h2>
+          <p class="text-sm text-gray-500 mb-4">Enter allowance & exam schedule. We'll generate a smart budget across categories.</p>
+
+          <div class="grid gap-4 md:grid-cols-2">
+            <div>
+              <label class="block text-sm font-semibold mb-1">Monthly Allowance (₹)</label>
+              <input id="budget-allowance" type="number" placeholder="e.g. 15000" class="border p-2 rounded-lg w-full">
+            </div>
+            <div>
+              <label class="block text-sm font-semibold mb-1">Exam Start</label>
+              <input id="exam-start" type="date" class="border p-2 rounded-lg w-full">
+            </div>
+            <div>
+              <label class="block text-sm font-semibold mb-1">Exam End</label>
+              <input id="exam-end" type="date" class="border p-2 rounded-lg w-full">
+            </div>
+          </div>
+
+          <div class="mt-6">
+            <h3 class="font-semibold mb-2">🎉 Events / Festivals / Birthdays (Optional)</h3>
+            <div class="grid md:grid-cols-3 gap-3">
+              <input id="event-name" type="text" placeholder="Event name" class="border p-2 rounded-lg">
+              <input id="event-date" type="date" class="border p-2 rounded-lg">
+              <input id="event-cost" type="number" placeholder="Estimated cost (₹)" class="border p-2 rounded-lg">
+            </div>
+            <div class="flex gap-3 mt-3">
+              <button id="add-event-btn" class="bg-emerald-500 text-white px-4 py-2 rounded-lg">Add Event</button>
+              <button id="clear-events" class="bg-gray-100 px-4 py-2 rounded-lg">Clear Events</button>
+            </div>
+
+            <div class="mt-3">
+              <h4 class="font-semibold">Planned Events</h4>
+              <ul id="events-list" class="list-disc pl-5 text-sm"></ul>
+            </div>
+          </div>
+
+          <div class="flex gap-3 mt-4">
+            <button id="generate-budget" class="bg-emerald-500 text-white px-4 py-2 rounded-lg">Generate Budget</button>
+            <button id="apply-budget-inline" class="bg-amber-500 text-white px-4 py-2 rounded-lg">Apply Current Budget</button>
+          </div>
+
+          <div id="budget-plan" class="mt-6 hidden">
+            <h3 class="font-semibold mb-2">📑 Suggested Plan</h3>
+            <p id="budget-summary" class="text-sm mb-2"></p>
+            <p id="budget-events-summary" class="text-sm mb-2 text-gray-600"></p>
+            <ul id="budget-breakdown" class="list-disc pl-5 text-sm"></ul>
+            <h4 class="font-semibold mt-4">📂 Category Allocation</h4>
+            <ul id="budget-categories" class="list-disc pl-5 text-sm"></ul>
+            <button id="apply-budget" class="mt-3 bg-amber-500 text-white px-4 py-2 rounded-lg">Apply Budget</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // ===== STATE =====
+      let budget = 15000;            // monthly wallet/budget (default)
+      let income = 3000;             // pocket money/side income (added to wallet display)
+      let coins = 120;               // start with some coins
+      let streak = 0;
+      let lastStreakDate = null;     // ISO date of last claim
+      let expenses = [
+        { amount: 5000, category: 'Rent',       note: 'August rent',         date: '2025-08-01' },
+        { amount: 220,  category: 'Food',       note: 'Monal canteen',       date: '2025-08-19' },
+        { amount: 40,   category: 'Shopping',   note: 'Pen - Fampay',        date: '2025-08-20' },
+        { amount: 800,  category: 'Transport',  note: 'Metro & cab',         date: '2025-08-05' }
+      ];
+      let payments = [
+        // kept for demo — empty by default, will fill with user actions
+      ];
+      let splits = [{date:'2025-08-15', total:600, people:3, shares:'₹200 each'}];
+
+      // NEW: incoming splits created by others where you owe a share
+      // id unique, from: person who created split, total: total bill, youOwe: amount you must pay
+      let incomingSplits = [
+        { id: 'is1', date: '2025-08-18', from: 'Riya', total: 450, youOwe: 150, note: 'Dinner at Cafe' },
+        { id: 'is2', date: '2025-08-12', from: 'Aman', total: 900, youOwe: 300, note: 'Group taxi' }
+      ];
+
+      let emiDue = { amount: 2000, due: "2025-08-25" }; // demo EMI alert
+      let redeemHistory = [];
+
+      // NEW: recurring raw examples (demo)
+      const recurringRawExamples = [
+        { category: 'Spotify', freq: 'Monthly', last: '2025-07-05' },
+        { category: 'Gym', freq: 'Monthly', last: '2025-08-01' }
+      ];
+
+      // NEW: events for budget planning
+      let events = [
+        // example: {name:'Diwali Party', date:'2025-11-01', cost:2000}
+      ];
+
+      // ===== NAV & ELEMENTS =====
+      function switchPage(page, el){
+        document.querySelectorAll('.page').forEach(p=>p.classList.add('hidden'));
+        document.getElementById('page-'+page).classList.remove('hidden');
+        document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('nav-active'));
+        if(el) el.classList.add('nav-active');
+        if(page==='home'){ renderEMIAlert(); }
+      }
+      document.querySelectorAll('.nav-btn[data-page]').forEach(btn=>{
+        btn.addEventListener('click', ()=> switchPage(btn.getAttribute('data-page'), btn));
+      });
+      document.getElementById('set-budget-btn').addEventListener('click', ()=>{
+        switchPage('budget', document.querySelector('[data-page="budget"]'));
+      });
+
+      // ===== CHARTS =====
+      const categoryCtx = document.getElementById('categoryChart').getContext('2d');
+      const lineCtx     = document.getElementById('lineChart').getContext('2d');
+      let categoryChart = new Chart(categoryCtx,{
+        type:'doughnut',
+        data:{labels:[],datasets:[{data:[],backgroundColor:['#10B981','#F59E0B','#3B82F6','#EF4444','#8B5CF6','#06B6D4','#A3E635']} ]},
+        options:{plugins:{legend:{position:'bottom'}}}
+      });
+      let lineChart     = new Chart(lineCtx,{
+        type:'line',
+        data:{labels:[],datasets:[{label:'Daily Spending',data:[],borderColor:'#059669',backgroundColor:'#34d39933',fill:true,tension:0.35}]},
+        options:{plugins:{legend:{display:false}}}
+      });
+
+      // ===== HELPERS =====
+      const isoToday = () => new Date().toISOString().slice(0,10);
+      const fmt = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+
+      function updateHealthScore(spent) {
+        const capacity = Math.max(1, budget + income);
+        const usedPct = (spent / capacity) * 100;
+        const score = Math.max(0, Math.min(100, 100 - usedPct));
+        document.getElementById("health-score").innerText = score.toFixed(0) + "/100";
+        let reason = "Healthy finances 👍";
+        if (score < 70) reason = "Be cautious ⚠️";
+        if (score < 50) reason = "Risky zone ❗";
+        document.getElementById("health-reason").innerText = reason;
+        document.getElementById("health-desc").innerText = score < 50 ? "You are spending too much!" : "";
+
+        // NEW: set health meter width & color intensity (green->amber->red)
+        const meter = document.getElementById('health-meter');
+        const widthPct = Math.max(0, Math.min(100, score));
+        meter.style.width = widthPct + '%';
+        // hue 0 red -> 120 green
+        const hue = Math.round((score/100)*120);
+        meter.style.backgroundColor = `hsl(${hue},70%,45%)`;
+      }
+
+      function updatePredictor(spent, balance){
+        const firstDate = expenses.length ? new Date(expenses.map(e=>e.date).sort()[0]) : new Date();
+        const days = Math.max(1, Math.round((new Date() - firstDate)/(1000*60*60*24)));
+        const avgDaily = spent / days;
+        const daysLeft = avgDaily>0 ? Math.floor(balance/avgDaily) : Infinity;
+        const today = new Date();
+        let end = "No spending data yet.";
+        if (isFinite(daysLeft)) {
+          const endDate = new Date(today.getTime() + daysLeft*24*60*60*1000);
+          end = `At your current spending rate (${fmt(avgDaily)}/day), money will last ~${daysLeft} days (≈ ${endDate.toDateString()}).`;
+        } else end = "No spending data yet.";
+        document.getElementById("predictor-text").innerText = end;
+      }
+
+      function updateRecurring(){
+        const counts = {};
+        expenses.forEach(e=>{ counts[e.category] = (counts[e.category]||0)+1; });
+        const recurring = Object.entries(counts).filter(([_,v])=>v>1).map(([k,v])=>`${k} (${v} times)`);
+        document.getElementById("recurring-list").innerHTML = recurring.length ? recurring.map(r=>`<li>${r}</li>`).join("") : "<li>No recurring patterns detected yet.</li>";
+
+        // render raw recurring examples
+        document.getElementById('recurring-raw').innerHTML = recurringRawExamples.map(r=>`<tr><td class="p-2">${r.category}</td><td class="p-2">${r.freq}</td><td class="p-2">${r.last}</td></tr>`).join('');
+      }
+
+      function renderRawExpenses() {
+        document.getElementById("raw-expenses").innerHTML = expenses.map(e =>
+          `<tr><td class="p-2">${e.date}</td><td class="p-2">${e.category}</td><td class="p-2">${fmt(e.amount)}</td><td class="p-2">${e.note}</td></tr>`).join("");
+      }
+
+      function renderCharts(){
+        const totals = {};
+        expenses.forEach(e=> totals[e.category]=(totals[e.category]||0)+e.amount );
+        categoryChart.data.labels = Object.keys(totals);
+        categoryChart.data.datasets[0].data = Object.values(totals);
+        categoryChart.update();
+
+        const byDate = {};
+        expenses.forEach(e=> byDate[e.date]=(byDate[e.date]||0)+e.amount );
+        const dates = Object.keys(byDate).sort();
+        lineChart.data.labels = dates;
+        lineChart.data.datasets[0].data = dates.map(d=>byDate[d]);
+        lineChart.update();
+      }
+
+      function renderEMIAlert(){
+        const wrap = document.getElementById("emi-alerts");
+        wrap.innerHTML = "";
+        if(emiDue){
+          wrap.innerHTML =
+            `<div class="p-3 rounded bg-rose-50 border border-rose-200 text-rose-700 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+              <span>💳 EMI of <b>${fmt(emiDue.amount)}</b> due on <b>${emiDue.due}</b></span>
+              <div class="flex gap-2">
+                <button id="pay-emi" class="bg-rose-500 hover:bg-rose-600 text-white px-3 py-1 rounded">Pay Now</button>
+                <button id="snooze-emi" class="bg-white border border-rose-200 text-rose-700 px-3 py-1 rounded">Snooze</button>
+              </div>
+            </div>`;
+          document.getElementById("pay-emi").addEventListener("click",()=>{
+            switchPage("pay", document.querySelector('[data-page="pay"]'));
+            document.getElementById("pay-amount").value = emiDue.amount;
+            document.getElementById("pay-mode").value = "UPI";
+            document.getElementById("upi-options").classList.remove("hidden");
+            document.getElementById('pay-reference').value = ''; // not an incoming-split
+          });
+          document.getElementById("snooze-emi").addEventListener("click",()=>{
+            // Demo snooze: push due date 7 days
+            const dt = new Date(emiDue.due);
+            dt.setDate(dt.getDate()+7);
+            emiDue.due = dt.toISOString().slice(0,10);
+            renderEMIAlert();
+            alert("EMI snoozed by 7 days.");
+          });
+        }
+      }
+
+      function renderAlerts(){
+        const alerts = document.getElementById("alerts");
+        alerts.innerHTML = "";
+        const today = isoToday();
+        const dailyBudget = Math.max(1, Math.round(budget/30));
+        const spentToday = expenses.filter(e=>e.date===today).reduce((s,e)=>s+e.amount,0);
+
+        if(spentToday >= dailyBudget){
+          alerts.innerHTML += `<div class="p-3 rounded bg-amber-50 border border-amber-200 text-amber-800">⚠️ You've utilized today's whole budget (${fmt(dailyBudget)}).</div>`;
+        }
+        if(spentToday === 0){
+          alerts.innerHTML += `<div class="p-3 rounded bg-sky-50 border border-sky-200 text-sky-800">🔔 You haven’t added any expenses today.</div>`;
+        }
+      }
+
+      function updateHeader(spent, balance){
+        const percentUsed = budget>0 ? (spent/budget)*100 : 0;
+        document.getElementById('analytics-income').innerText = fmt(budget + income);
+        document.getElementById('analytics-spent').innerText = fmt(spent);
+        document.getElementById('analytics-balance').innerText = fmt(balance);
+        document.getElementById('analytics-percent').innerText = `You’ve used ${percentUsed.toFixed(1)}% of your monthly budget`;
+        document.getElementById('analytics-meter').style.width = `${Math.min(percentUsed,100)}%`;
+        document.getElementById('header-budget').innerText = fmt(budget);
+      }
+
+      function updateCoinsUI(){
+        document.getElementById("coins-total").innerText = coins;
+        document.getElementById("sidebar-coins").innerText = coins;
+        document.getElementById("lb-you").innerText = coins;
+      }
+
+      // ===== RENDER INCOMING SPLITS =====
+      function renderIncomingSplits(){
+        const tb = document.getElementById('incoming-splits');
+        if(!incomingSplits.length){
+          tb.innerHTML = `<tr><td class="p-2" colspan="6">No outstanding splits where you owe money.</td></tr>`;
+          return;
+        }
+        tb.innerHTML = incomingSplits.map(s =>
+          `<tr id="incoming-${s.id}">
+            <td class="p-2">${s.date}</td>
+            <td class="p-2">${s.from}</td>
+            <td class="p-2">${fmt(s.total)}</td>
+            <td class="p-2">${fmt(s.youOwe)}</td>
+            <td class="p-2">${s.note||''}</td>
+            <td class="p-2"><button class="pay-split-btn bg-emerald-500 text-white px-3 py-1 rounded" data-id="${s.id}">Pay</button></td>
+          </tr>`).join('');
+        // attach handlers
+        document.querySelectorAll('.pay-split-btn').forEach(btn=>{
+          btn.addEventListener('click', (e)=>{
+            const id = btn.dataset.id;
+            const split = incomingSplits.find(x=>x.id===id);
+            if(!split) return;
+            // route to pay page and prefill
+            switchPage('pay', document.querySelector('[data-page="pay"]'));
+            document.getElementById('pay-amount').value = split.youOwe;
+            document.getElementById('pay-mode').value = 'UPI';
+            document.getElementById('upi-options').classList.remove('hidden');
+            // store reference so payment handler can mark as paid
+            document.getElementById('pay-reference').value = `incoming:${id}`;
+          });
+        });
+      }
+
+      // ===== MAIN UI UPDATE =====
+      function updateUI(){
+        const spent = expenses.reduce((s,e)=>s+e.amount,0);
+        const balance = budget + income - spent;
+
+        updateHeader(spent, balance);
+        updateHealthScore(spent);
+        updatePredictor(spent, balance);
+        updateRecurring();
+        renderAlerts();
+
+        // lists
+        document.getElementById("expense-list").innerHTML = expenses
+          .slice().sort((a,b)=>a.date.localeCompare(b.date))
+          .map(e=>`<li>${e.date} — ${fmt(e.amount)} • ${e.category} <span class="text-gray-500">(${e.note})</span></li>`).join("");
+
+        renderRawExpenses();
+        renderCharts();
+        renderEMIAlert();
+        updateCoinsUI();
+
+        // payments history UI
+        document.getElementById("payment-history").innerHTML = payments
+          .map(p=>`<li>${p.date} — ${fmt(p.amt)} via ${p.mode} ${p.app?('('+p.app+')'):''} ${p.ref?(' — ref: '+p.ref):''}</li>`).join("");
+
+        // splits
+        document.getElementById("raw-splits").innerHTML = splits.map(s=>`<tr><td class="p-2">${s.date}</td><td class="p-2">${fmt(s.total)}</td><td class="p-2">${s.people}</td><td class="p-2">${s.shares}</td></tr>`).join("");
+
+        // redeem history
+        document.getElementById("redeem-history").innerHTML = redeemHistory.map(r=>`<li>${r}</li>`).join("");
+
+        // incoming splits
+        renderIncomingSplits();
+
+        // events list
+        document.getElementById('events-list').innerHTML = events.length ? events.map((ev,idx)=>`<li>${ev.date} — ${ev.name}: ${fmt(ev.cost)} <button class="ml-2 text-xs text-red-500" data-idx="${idx}" onclick="(function(i){ window.removeEvent(i) })(this.dataset.idx)">Remove</button></li>`).join('') : '<li>No planned events</li>';
+      }
+
+      // helper exposed for inline remove in events list (small hack)
+      window.removeEvent = function(i){
+        events.splice(i,1);
+        updateUI();
+      };
+
+      // ===== EVENTS =====
+
+      // set budget inline (quick)
+      document.getElementById("apply-budget-inline").addEventListener("click", ()=>{
+        const newB = parseInt(prompt("Enter monthly budget (₹):", budget));
+        if(!isNaN(newB) && newB>0){ budget = newB; updateUI(); alert("✅ Budget Updated"); }
+      });
+
+      // quick add
+      document.querySelectorAll(".quick-btn").forEach(btn=>{
+        btn.addEventListener("click",()=>{
+          document.getElementById("expense-amount").value = btn.innerText.replace("₹","");
+        });
+      });
+
+      // add expense
+      document.getElementById("add-expense-btn").addEventListener("click",()=>{
+        const amt = parseFloat(document.getElementById("expense-amount").value);
+        const cat = document.getElementById("expense-category").value;
+        const note = document.getElementById("expense-note").value || "-";
+        if(isNaN(amt) || amt<=0){ alert("Enter valid amount"); return; }
+        const today = isoToday();
+        expenses.push({amount:amt, category:cat, note, date:today});
+        document.getElementById("expense-amount").value="";
+        document.getElementById("expense-note").value="";
+        coins += 1; // earn for logging
+        updateUI();
+      });
+
+      // split (demo)
+      document.getElementById("split-btn").addEventListener("click",()=>{
+        const total = parseFloat(document.getElementById("bill-amount").value);
+        let people = parseInt(document.getElementById("bill-people").value);
+        const date = document.getElementById("bill-date").value || isoToday();
+        const sharesText = (document.getElementById("bill-shares").value||"").trim();
+        const namesText = (document.getElementById("bill-names").value||"").trim();
+
+        // if names provided and no people count set, derive people from names
+        if(namesText && (!people || people<=0)){
+          const arr = namesText.split(',').map(s=>s.trim()).filter(Boolean);
+          people = arr.length;
+        }
+
+        if(isNaN(total)||!people||people<=0){ alert("Enter valid total & people"); return; }
+
+        let result="";
+        if(sharesText){
+          const shares = sharesText.split(",").map(s=>parseFloat(s.trim()));
+          const sum = shares.reduce((a,b)=>a+b,0);
+          if(Math.abs(sum-100)>0.01){ alert("Custom shares must sum to 100"); return; }
+          const each = shares.map(s=> Math.round((total*s/100)));
+          result = `Custom shares: ` + each.map((v,i)=>`P${i+1}: ${fmt(v)}`).join(", ");
+        } else {
+          const each = Math.round(total/people);
+          // if names available, map names
+          let sharesTextOut = `${fmt(each)} each`;
+          if(namesText){
+            const arr = namesText.split(',').map(s=>s.trim()).filter(Boolean);
+            sharesTextOut = arr.map((n,i)=>`${n}: ${fmt(each)}`).join(", ");
+          }
+          result = `Equal split: ${sharesTextOut}.`;
+        }
+        document.getElementById("split-result").innerText = result;
+        splits.push({date,total,people,shares:result});
+        updateUI();
+      });
+
+      // auto count names
+      document.getElementById('auto-count-names').addEventListener('click', ()=>{
+        const names = (document.getElementById('bill-names').value||'').split(',').map(s=>s.trim()).filter(Boolean);
+        if(names.length){
+          document.getElementById('bill-people').value = names.length;
+        } else {
+          alert('Enter comma-separated names first');
+        }
+      });
+
+      // pay page: show UPI apps only when UPI selected
+      document.getElementById("pay-mode").addEventListener("change",e=>{
+        document.getElementById("upi-options").classList.toggle("hidden", e.target.value!=="UPI");
+      });
+
+      // confirm payment
+      document.getElementById("confirm-payment").addEventListener("click",()=>{
+        const amt = parseFloat(document.getElementById("pay-amount").value);
+        const mode = document.getElementById("pay-mode").value;
+        const app  = (mode==="UPI") ? document.getElementById("upi-app").value : "";
+        const ref  = document.getElementById('pay-reference').value || '';
+        if(isNaN(amt)||amt<=0||!mode){ alert("Enter valid payment"); return; }
+
+        const today = isoToday();
+        payments.push({amt, mode, app, date:today, ref});
+        // reflect in expenses too
+        expenses.push({amount:amt, category:"Payment", note: (mode==="UPI"?`UPI - ${app}`:mode), date:today});
+
+        // coins
+        coins += 2;                        // payment
+        if(emiDue){ coins += 10; emiDue=null; } // EMI paid → bonus
+
+        // If payment references an incoming split, mark it as paid
+        if(ref && ref.startsWith('incoming:')){
+          const id = ref.split(':')[1];
+          const idx = incomingSplits.findIndex(x=>x.id===id);
+          if(idx>-1){
+            // remove from incoming list
+            incomingSplits.splice(idx,1);
+          }
+        }
+
+        // clear pay reference & inputs
+        document.getElementById("pay-amount").value="";
+        document.getElementById("pay-mode").value="";
+        document.getElementById("pay-reference").value="";
+        document.getElementById("upi-options").classList.add("hidden");
+
+        updateUI();
+        alert("Payment successful!");
+      });
+
+      // ===== COINS: Daily streak & challenges & redeem =====
+      function canClaimStreak(){
+        const today = isoToday();
+        return lastStreakDate !== today;
+      }
+      function claimStreak(){
+        const today = isoToday();
+        const yesterday = new Date(Date.now()-86400000).toISOString().slice(0,10);
+        if(lastStreakDate === today){ return false; }
+        if(lastStreakDate === yesterday) { streak += 1; } else { streak = 1; }
+        lastStreakDate = today;
+        coins += 5;
+        return true;
+      }
+      function renderStreakUI(){
+        document.getElementById("streak-count").innerText = `Streak: ${streak} day${streak===1?"":"s"}`;
+        document.getElementById("streak-status").innerText = canClaimStreak() ? "You can claim today's reward." : "Already claimed today ✅";
+      }
+      document.getElementById("claim-streak").addEventListener("click",()=>{
+        if(!canClaimStreak()){ alert("Already claimed today"); return; }
+        claimStreak();
+        updateUI();
+        renderStreakUI();
+        alert("🔥 Daily streak +5 coins!");
+      });
+
+      // Challenges
+      function spentTotalOn(dateISO){
+        return expenses.filter(e=>e.date===dateISO).reduce((s,e)=>s+e.amount,0);
+      }
+      function tryClaimNoSpend(){
+        const today = isoToday();
+        const spent = spentTotalOn(today);
+        const el = document.getElementById("challenge-nospend-status");
+        if(spent === 0){ coins += 10; el.innerText = "Claimed! +10 🪙"; updateUI(); return; }
+        el.innerText = "Not eligible — you spent today.";
+      }
+      function tryClaimUnder300(){
+        const today = isoToday();
+        const spent = spentTotalOn(today);
+        const el = document.getElementById("challenge-under300-status");
+        if(spent > 0 && spent <= 300){ coins += 8; el.innerText = "Claimed! +8 🪙"; updateUI(); return; }
+        el.innerText = `Not eligible — you spent ${fmt(spent)} today.`;
+      }
+      function tryClaimLog5(){
+        const el = document.getElementById("challenge-log5-status");
+        if(expenses.length >= 5){ coins += 5; el.innerText = "Claimed! +5 🪙"; updateUI(); return; }
+        el.innerText = `You have ${expenses.length}/5 expenses logged.`;
+      }
+      document.getElementById("challenge-nospend").addEventListener("click", tryClaimNoSpend);
+      document.getElementById("challenge-under300").addEventListener("click", tryClaimUnder300);
+      document.getElementById("challenge-log5").addEventListener("click", tryClaimLog5);
+
+      // Redeem Coins
+      document.querySelectorAll(".redeem-btn").forEach(btn=>{
+        btn.addEventListener("click",()=>{
+          const cost = parseInt(btn.dataset.cost);
+          const reward = btn.dataset.reward;
+          if(coins < cost){ alert("Not enough coins!"); return; }
+          coins -= cost;
+          let message="";
+          if(reward==="coupon"){ message="🎟 You redeemed a Discount Coupon!"; }
+          else if(reward==="cashback"){ budget += 10; message="💵 ₹10 Cashback added to wallet."; }
+          else if(reward==="gift"){ message="🎁 You redeemed a Surprise Gift Card!"; }
+          redeemHistory.push(`${new Date().toLocaleDateString()} — ${message}`);
+          updateUI();
+          alert(message);
+        });
+      });
+
+      // ===== BUDGET: Events handling & AI Budgeting adjustments =====
+      document.getElementById('add-event-btn').addEventListener('click', ()=>{
+        const name = document.getElementById('event-name').value.trim();
+        const date = document.getElementById('event-date').value;
+        const cost = parseFloat(document.getElementById('event-cost').value);
+        if(!name||!date||isNaN(cost)||cost<=0){ alert('Enter valid event name, date and cost'); return; }
+        events.push({name, date, cost});
+        document.getElementById('event-name').value=''; document.getElementById('event-date').value=''; document.getElementById('event-cost').value='';
+        updateUI();
+      });
+      document.getElementById('clear-events').addEventListener('click', ()=>{
+        if(confirm('Clear all planned events?')){ events=[]; updateUI(); }
+      });
+
+      document.getElementById("generate-budget").addEventListener("click",()=>{
+        const allowance=parseInt(document.getElementById("budget-allowance").value);
+        const start=document.getElementById("exam-start").value;
+        const end=document.getElementById("exam-end").value;
+        if(isNaN(allowance)||allowance<=0){alert("Enter valid allowance");return;}
+
+        // determine exam days
+        let examDays=0;
+        if(start&&end){
+          examDays=Math.round((new Date(end)-new Date(start))/(1000*60*60*24))+1;
+          if(examDays < 0) examDays = 0;
+        }
+        const monthDays=30;
+        const normalDays = Math.max(0, monthDays-examDays);
+
+        // calculate event total and adjust allowance
+        const totalEventCost = events.reduce((s,e)=>s+e.cost,0);
+        const effectiveAllowance = Math.max(0, allowance - totalEventCost);
+
+        // daily allocation
+        const dailyNormal = Math.round((effectiveAllowance*0.9)/monthDays);
+        const dailyExam = (examDays>0) ? Math.round((effectiveAllowance*0.1)/examDays) + dailyNormal : dailyNormal;
+
+        // category distribution (base %)
+        let categories = {
+          Rent:0.35, Food:0.25, Transport:0.15, Groceries:0.10, Entertainment:0.10, Misc:0.05
+        };
+
+        // Adjust for exam days
+        if(examDays>0){
+          categories.Food += 0.05;
+          categories.Transport += 0.05;
+          categories.Entertainment = Math.max(0, categories.Entertainment - 0.05);
+          categories.Misc = Math.max(0, categories.Misc - 0.05);
+        }
+
+        // Normalize categories so they sum to 1 (in case of adjustments)
+        const sum = Object.values(categories).reduce((a,b)=>a+b,0);
+        Object.keys(categories).forEach(k => categories[k] = categories[k]/sum);
+
+        const breakdown = [
+          `Normal Days (${normalDays}): ~${fmt(dailyNormal)}/day`,
+          examDays>0?`Exam Days (${examDays}): ~${fmt(dailyExam)}/day (extra Food & Transport)`:null
+        ].filter(Boolean);
+
+        document.getElementById("budget-summary").innerText = `AI suggests for ${fmt(allowance)} allowance (events cost ${fmt(totalEventCost)}):`;
+        document.getElementById("budget-events-summary").innerText = events.length ? `Events planned: ${events.length} — total ${fmt(totalEventCost)}. These are reserved from your allowance before category allocation.` : 'No events planned.';
+        document.getElementById("budget-breakdown").innerHTML = breakdown.map(b=>`<li>${b}</li>`).join("");
+        document.getElementById("budget-categories").innerHTML =
+          Object.entries(categories).map(([k,v])=>`<li>${k}: ~${fmt(Math.round(effectiveAllowance*v))}</li>`).join("");
+        document.getElementById("budget-plan").classList.remove("hidden");
+
+        document.getElementById("apply-budget").onclick = ()=>{
+          budget = allowance;
+          alert("✅ Budget Applied");
+          switchPage("home", document.querySelector('[data-page="home"]'));
+          updateUI();
+        };
+      });
+
+      // apply-budget-inline also sets budget from input if present
+      document.getElementById("apply-budget-inline").addEventListener("click", ()=>{
+        const v = parseInt(document.getElementById("budget-allowance").value);
+        if(!isNaN(v) && v>0){ budget = v; updateUI(); alert("Budget set to " + fmt(budget)); }
+      });
+
+      // ===== INIT =====
+      updateUI();
+      renderStreakUI();
+
+      // set initial navigation active element
+      document.querySelectorAll('.nav-btn')[0].classList.add('nav-active');
+
+      // Keyboard shortcut: B to go to budget (demo convenience)
+      document.addEventListener('keydown', (e) => {
+        if(e.key.toLowerCase()==='b'){ switchPage('budget', document.querySelector('[data-page="budget"]')); }
+      });
+    });
+  </script>
+</body>
+</html>
